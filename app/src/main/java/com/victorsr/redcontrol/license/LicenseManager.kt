@@ -12,7 +12,7 @@ import java.util.UUID
 /**
  * Maneja la licencia de la app contra el backend de RedControl:
  * demo de 15 dias, validacion al abrir y activacion de un plan Pro con su llave.
- * El vencimiento lo decide el servidor (su reloj); aqui solo se guarda en cache.
+ * La direccion del servidor es editable desde la app (sin recompilar).
  */
 class LicenseManager(context: Context) {
 
@@ -47,6 +47,14 @@ class LicenseManager(context: Context) {
     }
 
     fun keyGuardada(): String? = prefs.getString("key", null)
+
+    /** Direccion del servidor (editable desde la app, sin recompilar). */
+    fun baseUrl(): String = prefs.getString("base_url", null) ?: DEFAULT_BASE_URL
+
+    fun setBaseUrl(url: String) {
+        val limpio = url.trim().trimEnd('/')
+        if (limpio.isNotBlank()) prefs.edit().putString("base_url", limpio).apply()
+    }
 
     /** Chequeo local rapido (para abrir la app sin consultar al servidor). */
     fun esValidaEnCache(): Boolean {
@@ -88,7 +96,7 @@ class LicenseManager(context: Context) {
     private suspend fun post(ruta: String, cuerpo: JSONObject): Result<Estado> =
         withContext(Dispatchers.IO) {
             try {
-                val con = (URL(BASE_URL + ruta).openConnection() as HttpURLConnection).apply {
+                val con = (URL(baseUrl() + ruta).openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 8000
                     readTimeout = 8000
@@ -132,9 +140,8 @@ class LicenseManager(context: Context) {
     }
 
     companion object {
-        // Cambia esto por la direccion de tu servidor.
+        // Valor inicial. Se puede cambiar desde la app (campo "Direccion del servidor").
         // Pruebas en Laragon:  php artisan serve --host=0.0.0.0 --port=8000
-        // y usa la IP LAN de tu PC, por ejemplo:
-        const val BASE_URL = "http://192.168.1.100:8000/api"
+        const val DEFAULT_BASE_URL = "http://192.168.1.100:8000/api"
     }
 }
