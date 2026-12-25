@@ -9,14 +9,11 @@ import androidx.work.WorkManager
 import com.victorsr.redcontrol.data.local.AppDatabase
 import com.victorsr.redcontrol.data.repo.DeviceRepository
 import com.victorsr.redcontrol.data.secure.CredentialStore
+import com.victorsr.redcontrol.license.LicenseManager
 import com.victorsr.redcontrol.router.mikrotik.MikrotikClient
 import com.victorsr.redcontrol.work.ReconcileWorker
 import java.util.concurrent.TimeUnit
 
-/**
- * Inyección de dependencias sencilla (sin frameworks) vía un ServiceLocator.
- * Para una app de este tamaño es suficiente y mantiene todo claro.
- */
 class RedControlApp : Application() {
 
     val repository: DeviceRepository by lazy {
@@ -27,6 +24,8 @@ class RedControlApp : Application() {
             router = MikrotikClient(),
         )
     }
+
+    val licenseManager: LicenseManager by lazy { LicenseManager(this) }
 
     override fun onCreate() {
         super.onCreate()
@@ -43,7 +42,6 @@ class RedControlApp : Application() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    /** Reconciliación periódica (respaldo): cada 15 min re-empuja lo vigente. */
     private fun scheduleReconcile() {
         val work = PeriodicWorkRequestBuilder<ReconcileWorker>(15, TimeUnit.MINUTES).build()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork(
