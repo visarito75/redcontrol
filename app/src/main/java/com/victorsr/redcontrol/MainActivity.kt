@@ -44,7 +44,10 @@ class MainActivity : FragmentActivity() {
 
                     if (unlocked) {
                         if (viewModel.isLinked()) CountdownService.start(this)
-                        RedControlNavGraph(viewModel = viewModel)
+                        RedControlNavGraph(
+                            viewModel = viewModel,
+                            license = (application as RedControlApp).licenseManager,
+                        )
                     } else {
                         LockScreen(onUnlock = { authenticate { unlocked = true } })
                     }
