@@ -12,16 +12,10 @@ import javax.net.SocketFactory
 import javax.net.ssl.SSLSocketFactory
 
 /**
- * Implementación de [RouterClient] para MikroTik (RouterOS v6 y v7) usando la
- * librería mikrotik-java sobre la API (puerto 8728, o 8729 con TLS).
- *
- * El amarre real IP+MAC se hace con ARP estático; el permiso de salida con una
- * address-list + reglas de firewall; el corte por tiempo con el `timeout` de la
- * address-list, que ejecuta el propio router.
+ * Implementacion de [RouterClient] para MikroTik (RouterOS v6 y v7) usando la
+ * libreria mikrotik-java sobre la API (puerto 8728, o 8729 con TLS).
  */
 class MikrotikClient : RouterClient {
-
-    // --- infraestructura de conexión ---------------------------------------
 
     private inline fun <T> withConn(
         config: RouterConfig,
@@ -49,18 +43,15 @@ class MikrotikClient : RouterClient {
             runCatching { con.close() }
         }
     } catch (e: Exception) {
-        RouterResult.Error(e.message ?: "Error de conexión con el router", e)
+        RouterResult.Error(e.message ?: "Error de conexion con el router", e)
     }
 
     private fun ApiConnection.cmd(command: String): List<Map<String, String>> = execute(command)
 
-    /** Borra todas las entradas de un menú cuyo comentario coincida. */
     private fun ApiConnection.removeByComment(menu: String, comment: String) {
         val rows = cmd("$menu/print where comment=$comment return .id")
         for (r in rows) r[".id"]?.let { id -> cmd("$menu/remove .id=$id") }
     }
-
-    // --- operaciones --------------------------------------------------------
 
     override suspend fun testConnection(config: RouterConfig): RouterResult<String> =
         withContext(Dispatchers.IO) {
@@ -74,21 +65,18 @@ class MikrotikClient : RouterClient {
     override suspend fun ensureBaseRules(config: RouterConfig): RouterResult<Unit> =
         withContext(Dispatchers.IO) {
             withConn(config) { con ->
-                // Regla 1: dejar pasar conexiones ya establecidas.
                 if (!ruleExists(con, Rc.RULE_ESTAB)) {
                     con.cmd(
                         "/ip/firewall/filter/add chain=forward " +
                             "connection-state=established,related action=accept comment=${Rc.RULE_ESTAB}"
                     )
                 }
-                // Regla 2: permitir salir solo a quienes estén en la lista de activos.
                 if (!ruleExists(con, Rc.RULE_ALLOW)) {
                     con.cmd(
                         "/ip/firewall/filter/add chain=forward " +
                             "src-address-list=${Rc.LIST_ACTIVE} action=accept comment=${Rc.RULE_ALLOW}"
                     )
                 }
-                // Regla 3: todo lo demás que venga de la LAN se descarta (zero-trust).
                 if (!ruleExists(con, Rc.RULE_DROP)) {
                     con.cmd(
                         "/ip/firewall/filter/add chain=forward " +
@@ -106,30 +94,25 @@ class MikrotikClient : RouterClient {
         withContext(Dispatchers.IO) {
             withConn(config) { con ->
                 val c = Rc.commentFor(device.id)
-                // Idempotente: limpiar rastros anteriores.
                 con.removeByComment("/ip/firewall/address-list", c)
                 con.removeByComment("/ip/arp", c)
                 con.removeByComment("/ip/dhcp-server/lease", c)
 
-                // 1) Lease estático (IP fija por MAC). Best-effort: requiere servidor DHCP.
                 runCatching {
                     con.cmd(
                         "/ip/dhcp-server/lease/add address=${device.ip} " +
                             "mac-address=${device.mac} comment=$c"
                     )
                 }
-                // 2) ARP estático = amarre real IP+MAC a nivel de enlace.
                 con.cmd(
                     "/ip/arp/add address=${device.ip} mac-address=${device.mac} " +
                         "interface=${config.lanInterface} comment=$c"
                 )
-                // 3) Permiso de salida (con o sin tiempo).
                 addToActive(con, device)
                 Unit
             }
         }
 
-    /** Agrega el dispositivo a la lista de activos, con timeout si tiene vencimiento. */
     private fun addToActive(con: ApiConnection, device: DeviceEntity) {
         val c = Rc.commentFor(device.id)
         con.removeByComment("/ip/firewall/address-list", c)
@@ -146,7 +129,6 @@ class MikrotikClient : RouterClient {
                         "address=${device.ip} timeout=${Rc.formatDuration(remainingSec)} comment=$c"
                 )
             }
-            // Si ya venció, no se agrega: queda cortado de inmediato.
         }
     }
 
@@ -183,12 +165,10 @@ class MikrotikClient : RouterClient {
         registeredIps: Set<String>,
     ): RouterResult<Int> = withContext(Dispatchers.IO) {
         withConn(config) { con ->
-            // Limpiar blackhole previo para no duplicar.
             con.removeByComment("/ip/dhcp-server/lease", Rc.COMMENT_BLACKHOLE)
             var count = 0
             for (ip in allIps) {
                 if (ip in registeredIps) continue
-                if (ip == config.gateway) continue
                 runCatching {
                     con.cmd(
                         "/ip/dhcp-server/lease/add address=$ip " +
@@ -205,7 +185,6 @@ class MikrotikClient : RouterClient {
         withContext(Dispatchers.IO) {
             withConn(config) { con ->
                 val byIp = LinkedHashMap<String, LiveHost>()
-                // ARP: la fuente más fiable de IP+MAC de lo conectado.
                 con.cmd("/ip/arp/print").forEach { r ->
                     val ip = r["address"] ?: return@forEach
                     val mac = r["mac-address"] ?: return@forEach
@@ -218,7 +197,6 @@ class MikrotikClient : RouterClient {
                             comment != Rc.COMMENT_BLACKHOLE,
                     )
                 }
-                // Enriquecer con nombres de los leases DHCP.
                 con.cmd("/ip/dhcp-server/lease/print").forEach { r ->
                     val ip = r["address"] ?: return@forEach
                     val host = r["host-name"]
