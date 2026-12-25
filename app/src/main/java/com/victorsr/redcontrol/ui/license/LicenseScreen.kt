@@ -47,6 +47,7 @@ fun LicenseScreen(license: LicenseManager, onContinue: () -> Unit) {
     var mensaje by remember { mutableStateOf<String?>(null) }
     var estado by remember { mutableStateOf(license.estadoEnCache()) }
     var llave by remember { mutableStateOf("") }
+    var server by remember { mutableStateOf(license.baseUrl()) }
 
     fun correr(bloque: suspend () -> Result<LicenseManager.Estado>) {
         scope.launch {
@@ -70,6 +71,12 @@ fun LicenseScreen(license: LicenseManager, onContinue: () -> Unit) {
         Text("RedControl", style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.primary)
         Text("Activa tu licencia para empezar", style = MaterialTheme.typography.bodyLarge)
+
+        OutlinedTextField(
+            value = server, onValueChange = { server = it },
+            label = { Text("Direccion del servidor") },
+            singleLine = true, modifier = Modifier.fillMaxWidth(),
+        )
 
         if (estado.valida) {
             Card(modifier = Modifier.fillMaxWidth()) {
@@ -100,7 +107,7 @@ fun LicenseScreen(license: LicenseManager, onContinue: () -> Unit) {
         }
 
         OutlinedButton(
-            onClick = { correr { license.pedirDemo(null) } },
+            onClick = { license.setBaseUrl(server); correr { license.pedirDemo(null) } },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Activar demo gratis (15 dias)") }
@@ -113,7 +120,7 @@ fun LicenseScreen(license: LicenseManager, onContinue: () -> Unit) {
             singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
         Button(
-            onClick = { correr { license.activar(llave) } },
+            onClick = { license.setBaseUrl(server); correr { license.activar(llave) } },
             enabled = !busy && llave.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Activar plan") }
