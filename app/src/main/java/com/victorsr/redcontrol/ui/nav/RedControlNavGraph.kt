@@ -4,25 +4,41 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.victorsr.redcontrol.license.LicenseManager
 import com.victorsr.redcontrol.ui.MainViewModel
 import com.victorsr.redcontrol.ui.connection.ConnectionScreen
 import com.victorsr.redcontrol.ui.dashboard.IpMapScreen
 import com.victorsr.redcontrol.ui.devices.DeviceFormScreen
+import com.victorsr.redcontrol.ui.license.LicenseScreen
 import com.victorsr.redcontrol.ui.scanner.ScannerScreen
 
 object Routes {
+    const val LICENSE = "license"
     const val CONNECTION = "connection"
     const val DASHBOARD = "dashboard"
-    const val DEVICE_FORM = "device_form"          // ?ip=..&mac=..
+    const val DEVICE_FORM = "device_form"
     const val SCANNER = "scanner"
 }
 
 @Composable
-fun RedControlNavGraph(viewModel: MainViewModel) {
+fun RedControlNavGraph(viewModel: MainViewModel, license: LicenseManager) {
     val nav = rememberNavController()
-    val start = if (viewModel.isLinked()) Routes.DASHBOARD else Routes.CONNECTION
+    val start = when {
+        !license.esValidaEnCache() -> Routes.LICENSE
+        viewModel.isLinked() -> Routes.DASHBOARD
+        else -> Routes.CONNECTION
+    }
 
     NavHost(navController = nav, startDestination = start) {
+        composable(Routes.LICENSE) {
+            LicenseScreen(
+                license = license,
+                onContinue = {
+                    val destino = if (viewModel.isLinked()) Routes.DASHBOARD else Routes.CONNECTION
+                    nav.navigate(destino) { popUpTo(Routes.LICENSE) { inclusive = true } }
+                },
+            )
+        }
         composable(Routes.CONNECTION) {
             ConnectionScreen(
                 viewModel = viewModel,
